@@ -7,7 +7,10 @@
 //   - ใส่ onClick ให้ปุ่ม เช่น onClick={() => borrow.mutate(item.id)}
 //     และ disabled ระหว่างที่ isPending
 //   - ผิดพลาดให้แสดง <span role="alert">ข้อความจาก server</span> ในแถวนี้
+import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { borrowRequest, removeRequest, returnRequest } from "../api";
 import type { Equipment } from "../types";
+import { USER_ID } from "../user";
 import "./EquipmentRow.css";
 
 interface RowProps {
@@ -15,12 +18,54 @@ interface RowProps {
 }
 
 export function EquipmentRow({ item }: RowProps) {
+  const queryClient = useQueryClient();
+
+  const borrow = useMutation({
+    mutationFn: (id: number) => borrowRequest(id, USER_ID),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["items"] }),
+  });
+
+  const giveBack = useMutation({
+    mutationFn: returnRequest,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["items"] }),
+  });
+
+  const remove = useMutation({
+    mutationFn: removeRequest,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["items"] }),
+  });
+
   const free = item.status === "available";
+  const error = (free ? borrow.error : giveBack.error) ?? remove.error;
+
   return (
     <li className={free ? "row free" : "row busy"}>
       {item.name} · {free ? "ว่าง" : `${item.borrowedBy ?? "-"}ยืม`}
-      {free ? <button type="button">ยืม</button> : <button type="button">คืน</button>}
-      <button type="button">ลบ</button>
+      {free ? (
+        <button
+          type="button"
+          disabled={borrow.isPending}
+          onClick={() => borrow.mutate(item.id)}
+        >
+          ยืม
+        </button>
+      ) : (
+        <button
+          type="button"
+          disabled={giveBack.isPending}
+          onClick={() => giveBack.mutate(item.id)}
+        >
+          คืน
+        </button>
+      )}
+      <button
+        type="button"
+        disabled={remove.isPending}
+        onClick={() => remove.mutate(item.id)}
+      >
+        ลบ
+      </button>
+      {error !== null && <span role="alert">{error.message}</span>}
     </li>
   );
 }
